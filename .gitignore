@@ -1,0 +1,29 @@
+# --- Claude local context (never commit) ---
+CLAUDE.local.md
+.claude/settings.local.json
+
+# --- Android / Gradle ---
+*.iml
+.gradle/
+local.properties
+.idea/
+build/
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+
+# --- Keystores / secrets (never commit) ---
+*.jks
+*.keystore
+keystore.properties
+secrets.properties
+
+# --- OS / editor cruft ---
+.DS_Store
+Thumbs.db
+*.log
