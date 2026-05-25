@@ -14,6 +14,10 @@ import java.util.concurrent.ConcurrentSkipListMap
  *  - over capacity → drop the OLDEST buffered chunk (favor fresh audio).
  *  - a chunk whose local play-at is already in the past (beyond tolerance) → dropped,
  *    never rushed (sync invariant 4), and counted as a late/loss metric.
+ *
+ * Assumes a SINGLE producer (the one network-receive loop) and a single consumer
+ * (the render thread); the size-check/evict pair in [offer] is only race-free under
+ * that assumption, which the architecture guarantees.
  */
 class JitterBuffer(
     private val capacityChunks: Int = AudioConstants.JITTER_CAPACITY_CHUNKS,
@@ -59,6 +63,16 @@ class JitterBuffer(
                 else -> return null // head not due yet
             }
         }
+    }
+
+    /** Lowest-seq buffered chunk without removing it (used for start-alignment). */
+    fun peek(): AudioChunk? = chunks.firstEntry()?.value
+
+    /** Remove and return the lowest-seq chunk unconditionally, marking it rendered. */
+    fun removeFirst(): AudioChunk? {
+        val entry = chunks.pollFirstEntry() ?: return null
+        lastRenderedSeq = entry.key
+        return entry.value
     }
 
     fun size(): Int = chunks.size

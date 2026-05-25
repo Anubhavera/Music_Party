@@ -13,6 +13,13 @@ package com.musicparty.sync
  * This matches `.claude/rules/architecture.md` rule 2 (`localTime = hostTime - offset`)
  * and `.claude/rules/conventions.md`. It is enforced by ClockMathTest with concrete
  * synthetic clocks so it can never silently flip.
+ *
+ * NOTE on the spec docs: api-contracts.md and data-models.md verbally label the offset
+ * as (clientClock - hostClock). That label is inconsistent with the standard NTP
+ * estimator they also specify — ((t1-t0)+(t2-t3))/2 evaluates to (hostClock - clientClock)
+ * under symmetric delay (proven in ClockMathTest). This code follows the FORMULA plus the
+ * must-follow conversion above; do not "correct" the sign to match the docs' prose without
+ * flipping the conversion too, or you reintroduce the classic sync bug.
  */
 
 /** Shared latency budget. Every chunk's play-at = hostNow + this, applied identically on host and clients. */

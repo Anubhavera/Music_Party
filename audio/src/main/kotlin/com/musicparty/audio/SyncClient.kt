@@ -59,16 +59,18 @@ class SyncClient(
 
     private suspend fun runBurst(): List<ClockSample> {
         val samples = ArrayList<ClockSample>(config.pingsPerBurst)
-        repeat(config.pingsPerBurst) {
+        repeat(config.pingsPerBurst) { index ->
+            if (index > 0) delay(pingSpacingMs) // space pings, but not after the last one
             val t0 = clock.nowNanos()
             transport.send(ClientId.HOST, SyncPing(t0))
             // Collect this ping's reply (or skip it on timeout) before firing the next.
             val pong = withTimeoutOrNull(PONG_TIMEOUT_MS) { pongs.receive() }
-            if (pong != null) {
+            if (pong != null && pong.t0 == t0) {
+                // Use the LOCALLY recorded t0, never the host-echoed value (untrusted wire);
+                // a mismatched echo means a stale/spurious reply — skip it.
                 val t3 = clock.nowNanos()
-                samples += ClockSample(pong.t0, pong.t1, pong.t2, t3)
+                samples += ClockSample(t0, pong.t1, pong.t2, t3)
             }
-            delay(pingSpacingMs)
         }
         return samples
     }

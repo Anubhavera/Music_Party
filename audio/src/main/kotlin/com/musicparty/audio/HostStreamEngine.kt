@@ -42,7 +42,8 @@ class HostStreamEngine(
 ) {
     private val sharedClock = SharedClock(clock)
     private val syncServer = SyncServer(transport, clock)
-    private val sessionId = Random.nextLong()
+    // sessionId is a u32 on the wire (api-contracts.md); keep it in range so it isn't truncated on encode.
+    private val sessionId = Random.nextInt().toLong() and 0xFFFF_FFFFL
     private val decoder = PcmDecoder(context)
 
     private val _format = MutableStateFlow(AudioFormat())

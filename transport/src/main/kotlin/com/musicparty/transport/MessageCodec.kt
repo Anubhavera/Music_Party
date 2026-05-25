@@ -64,6 +64,7 @@ object MessageCodec {
     }
 
     private fun encodeWelcome(m: Welcome): ByteArray =
+        // type(1) accepted(1) reason(1) sessionId(4) sampleRate(4) channels(1) encoding(1) budget(8) clientId(4)
         buf(1 + 1 + 1 + 4 + 4 + 1 + 1 + 8 + 4)
             .put(MessageType.WELCOME)
             .put(if (m.accepted) 1 else 0)

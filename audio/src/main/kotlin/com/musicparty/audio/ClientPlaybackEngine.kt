@@ -107,8 +107,11 @@ class ClientPlaybackEngine(
     private fun onControl(control: TransportControl) {
         when (control.command) {
             PlaybackCommand.PAUSE, PlaybackCommand.STOP, PlaybackCommand.SEEK -> {
-                // Host stops/restarts the stream; clear buffered audio and the renderer,
-                // which re-aligns on the next batch of chunks.
+                // MVP: host stops/restarts the stream, so we clear buffered audio and the
+                // renderer immediately; it re-aligns on the next batch of chunks (which carry
+                // fresh play-at anchors). control.atNanos is not yet honored for a scheduled
+                // teardown — fine while seeks are infrequent; a future scheduled-pause would
+                // park the renderer until toLocalNanos(atNanos) instead.
                 renderer?.stop()
                 renderer = null
                 jitter.reset()

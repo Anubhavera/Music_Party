@@ -69,7 +69,13 @@ class WifiUnicastTransport(
 
     override suspend fun start(role: Role) {
         this.role = role
-        socket = DatagramSocket(if (role == Role.HOST) port else 0).apply { reuseAddress = true }
+        // Create unbound, set SO_REUSEADDR, THEN bind — setting it after bind is a no-op,
+        // and reuse matters for a quick stop()/start() cycle on the same host port.
+        val bindPort = if (role == Role.HOST) port else 0
+        socket = DatagramSocket(null).apply {
+            reuseAddress = true
+            bind(java.net.InetSocketAddress(bindPort))
+        }
         receiveJob = scope.launch(Dispatchers.IO) { receiveLoop() }
         when (role) {
             Role.HOST -> registration = nsd.registerHost(port)

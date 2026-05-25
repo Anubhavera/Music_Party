@@ -62,8 +62,9 @@ class ScheduledRenderer(
                 val now = sharedClock.localNowNanos()
                 val chunk = jitter.pollDue(now, AudioConstants.RENDER_LEAD_NANOS, sharedClock::toLocalNanos)
                 if (chunk == null) {
-                    // Head not yet due/arrived: feed silence so the timeline holds, then loop.
-                    track.write(silence, 0, silence.size, AudioTrack.WRITE_BLOCKING)
+                    // Head not yet due/arrived: conceal with silence so the DAC timeline holds.
+                    // NON_BLOCKING so a transiently-full buffer never stalls the audio thread.
+                    track.write(silence, 0, silence.size, AudioTrack.WRITE_NON_BLOCKING)
                     framesWritten += silence.size / format.frameBytes
                     continue
                 }
@@ -81,24 +82,44 @@ class ScheduledRenderer(
         }
     }
 
-    /** Block until the first chunk's local play-at (minus output latency) and start the track. */
+    /**
+     * Start the track so the FIRST frame is *presented* (heard) at its local play-at.
+     *
+     * AudioTrack.play() does not present instantly — there is a device output-latency
+     * pipeline (tens to hundreds of ms). We therefore wait until
+     * (localPlayAt - outputLatency) before calling play()+write, so the audible onset
+     * lands on schedule. Without this every device renders ~its own output latency late,
+     * and the drift loop (which only trims *rate*) cannot remove that constant offset —
+     * the result would be inter-device drift proportional to hardware latency differences.
+     */
     private fun alignAndStart(track: AudioTrack): Boolean {
-        var firstSeq = -1L
         while (running) {
-            val now = sharedClock.localNowNanos()
-            val chunk = jitter.pollDue(now, AudioConstants.RENDER_LEAD_NANOS, sharedClock::toLocalNanos) ?: run {
-                LockSupport.parkNanos(1_000_000L) // 1 ms; waiting for first due chunk
-                null
-            } ?: continue
+            val head = jitter.peek()
+            if (head == null) {
+                LockSupport.parkNanos(1_000_000L) // 1 ms; waiting for the first chunk to arrive
+                continue
+            }
+            startLocalNanos = sharedClock.toLocalNanos(head.playAtNanos)
+            val outputLatencyNanos = outputLatencyNanos(track)
 
-            firstSeq = chunk.seq
-            startLocalNanos = sharedClock.toLocalNanos(chunk.playAtNanos)
+            // Park precisely until just before the (latency-compensated) onset.
+            while (running) {
+                val waitNanos = (startLocalNanos - outputLatencyNanos) - sharedClock.localNowNanos()
+                if (waitNanos <= 0) break
+                LockSupport.parkNanos(minOf(waitNanos, 2_000_000L))
+            }
+            if (!running) return false
+
+            val chunk = jitter.removeFirst() ?: continue // head we aligned to
             track.play()
             track.write(chunk.payload, 0, chunk.payload.size, AudioTrack.WRITE_BLOCKING)
             return true
         }
         return false
     }
+
+    private fun outputLatencyNanos(track: AudioTrack): Long =
+        track.bufferSizeInFrames.toLong() * NANOS_PER_SECOND / format.sampleRate
 
     // Local-clock instant frame 0 was scheduled to be heard; basis for timing error.
     @Volatile private var startLocalNanos: Long = 0L
