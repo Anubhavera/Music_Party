@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Reading user-selected local audio for the host pipeline. -->
+    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+
+</manifest>
