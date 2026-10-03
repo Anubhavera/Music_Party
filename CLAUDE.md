@@ -13,9 +13,9 @@ scenario: nobody brought a speaker, so people chain their phones together.
 
 ## Status
 
-- **Stage:** greenfield. No app code yet — this commit establishes project context only.
-- **Branch:** `claude/multi-device-music-sync-G9JrT` (develop + push here).
-- **Next milestone:** M0 (project scaffold). See Milestones below.
+- **Stage:** Android scaffold, clock sync, UDP transport, PCM scheduling, and Compose host/client UI are implemented.
+- **Branch:** `main` integrates the later implementation branch.
+- **Next milestone:** verify M3 on 2–4 physical phones; builds and unit tests do not establish audible synchronization.
 - **Full plan:** `.claude/docs/implementation-plan.md`.
 
 ## The core idea (do not re-litigate)
@@ -48,7 +48,7 @@ matters. Target: inter-device drift **< 20ms** (aim < 5ms). This is the proven
   ACK/retransmit → dropouts. Use **per-client unicast**.
 - **Test on real phones.** Emulators cannot validate audio timing. Need 2–4 devices.
 
-## Module map (to be created)
+## Module map
 
 - `:app` — UI. Host: pick file, see clients, play/pause/seek. Client: join + QR scan.
 - `:sync` — clock-offset estimator + shared-time utilities. Pure Kotlin, unit-tested.
@@ -71,7 +71,13 @@ hard milestone) · `M4` multi-client + control UI · `M5` offline hotspot + NSD 
 
 ## Dev workflow
 
-- Develop on `claude/multi-device-music-sync-G9JrT`; commit in small, demonstrable steps (per milestone).
+- Develop in a feature branch and integrate validated changes into `main`; commit in small, demonstrable steps (per milestone).
 - Build/install: `/deploy` (assembles + `adb install` to connected devices).
 - Review before pushing: `/review` (focuses on sync/timing/transport correctness).
 - Verify sync with the instrumented timing logs **and** a physical click-track recording (see plan §Verification).
+
+## Local verification (2026-10-03)
+
+`./gradlew :sync:test :transport:testDebugUnitTest :audio:testDebugUnitTest :app:assembleDebug` passes with SDK 35: 46 unit tests and a debug APK. Two client-orchestration regressions fail against the previous same-format WELCOME behavior and pass with renderer/sequence reset. Host stream announcements now precede PLAY and PCM emission. The original coroutine-context import and nonexistent platform window theme also prevented compilation/packaging and are corrected.
+
+These checks use a fake transport/renderer for orchestration. Audible alignment, UDP loss/reordering, and scheduled pause/seek behavior still need physical-device testing; immediate control teardown remains the MVP behavior.

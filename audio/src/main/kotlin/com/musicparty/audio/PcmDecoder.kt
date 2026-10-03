@@ -7,7 +7,7 @@ import android.media.MediaFormat
 import android.net.Uri
 import com.musicparty.transport.AudioFormat
 import com.musicparty.transport.PcmEncoding
-import kotlinx.coroutines.coroutineContext
+import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.ensureActive
 
 /**
@@ -29,7 +29,7 @@ class PcmDecoder(private val context: Context) {
      */
     suspend fun decode(
         uri: Uri,
-        onFormat: (AudioFormat) -> Unit,
+        onFormat: suspend (AudioFormat) -> Unit,
         onPcm: suspend (ByteArray, Int) -> Unit,
     ): Boolean = decodeFrom(uri, startMs = 0L, onFormat = onFormat, onPcm = onPcm)
 
@@ -37,7 +37,7 @@ class PcmDecoder(private val context: Context) {
     suspend fun decodeFrom(
         uri: Uri,
         startMs: Long,
-        onFormat: (AudioFormat) -> Unit,
+        onFormat: suspend (AudioFormat) -> Unit,
         onPcm: suspend (ByteArray, Int) -> Unit,
     ): Boolean {
         val extractor = MediaExtractor()

@@ -11,6 +11,11 @@ import com.musicparty.transport.AudioFormat
 import com.musicparty.transport.PcmEncoding
 import java.util.concurrent.locks.LockSupport
 
+interface PlaybackRenderer {
+    fun start()
+    fun stop()
+}
+
 /**
  * Renders buffered chunks at their scheduled instant on a dedicated high-priority
  * audio thread (architecture threading rules). The schedule is honored by aligning
@@ -29,20 +34,20 @@ class ScheduledRenderer(
     private val sharedClock: SharedClock,
     private val jitter: JitterBuffer,
     private val onTiming: (RenderTiming) -> Unit = {},
-) {
+) : PlaybackRenderer {
     private val nanosPerFrame: Double = NANOS_PER_SECOND.toDouble() / format.sampleRate
     private val drift = DriftCorrector()
 
     @Volatile private var running = false
     private var thread: Thread? = null
 
-    fun start() {
+    override fun start() {
         if (running) return
         running = true
         thread = Thread(::renderLoop, "mp-render").also { it.start() }
     }
 
-    fun stop() {
+    override fun stop() {
         running = false
         thread?.let { LockSupport.unpark(it); it.join(500) }
         thread = null

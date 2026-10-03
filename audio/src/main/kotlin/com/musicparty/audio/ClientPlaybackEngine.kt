@@ -32,10 +32,12 @@ class ClientPlaybackEngine(
     private val transport: Transport,
     private val clientName: String,
     private val clock: MonotonicClock = MonotonicClock.SYSTEM,
+    private val rendererFactory: (AudioFormat, SharedClock, JitterBuffer, (RenderTiming) -> Unit) -> PlaybackRenderer =
+        { format, sharedClock, jitter, onTiming -> ScheduledRenderer(format, sharedClock, jitter, onTiming) },
 ) {
     private val sharedClock = SharedClock(clock)
     private val jitter = JitterBuffer()
-    private var renderer: ScheduledRenderer? = null
+    private var renderer: PlaybackRenderer? = null
     private var syncClient: SyncClient? = null
 
     private val _connection = MutableStateFlow(ClientConnectionState.DISCONNECTED)
@@ -90,11 +92,9 @@ class ClientPlaybackEngine(
         }
         _connection.value = ClientConnectionState.CONNECTED
 
-        // Adopt the host format verbatim; rebuild the renderer if it changed.
-        if (_format.value != welcome.format) {
-            _format.value = welcome.format
-            rebuildRenderer(welcome.format)
-        }
+        // WELCOME also announces a fresh stream whose chunk sequence starts at zero.
+        _format.value = welcome.format
+        rebuildRenderer(welcome.format)
 
         if (syncJob == null) {
             val sc = SyncClient(transport, sharedClock, clock)
@@ -123,7 +123,7 @@ class ClientPlaybackEngine(
     private fun rebuildRenderer(format: AudioFormat) {
         renderer?.stop()
         jitter.reset()
-        renderer = ScheduledRenderer(format, sharedClock, jitter, onTiming = { _timing.value = it }).also { it.start() }
+        renderer = rendererFactory(format, sharedClock, jitter) { _timing.value = it }.also { it.start() }
     }
 
     suspend fun shutdown() {

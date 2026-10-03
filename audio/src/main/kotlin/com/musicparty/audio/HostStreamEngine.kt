@@ -62,6 +62,7 @@ class HostStreamEngine(
 
     private var collectJob: Job? = null
     private var decodeJob: Job? = null
+    private var controlJob: Job? = null
 
     private var currentUri: Uri? = null
     private var resumeFromMs: Long = 0L
@@ -92,6 +93,9 @@ class HostStreamEngine(
                 clientId = to,
             ),
         )
+        if (accepted && _playback.value == PlaybackState.PLAYING) {
+            transport.send(to, TransportControl(PlaybackCommand.PLAY, clock.nowNanos() + latencyBudgetNanos, 0L))
+        }
     }
 
     /** Load and start streaming a track from the beginning. */
@@ -135,9 +139,13 @@ class HostStreamEngine(
 
     private fun startDecode(fromMs: Long) {
         val uri = currentUri ?: return
-        decodeJob?.cancel()
+        val previousDecode = decodeJob
+        val previousControl = controlJob
+        previousDecode?.cancel()
         _playback.value = PlaybackState.BUFFERING
         decodeJob = scope.launch(Dispatchers.Default) {
+            previousDecode?.join()
+            previousControl?.join()
             var chunker: PcmChunker? = null
             var framesBase = fromMs * _format.value.sampleRate / 1000
 
@@ -147,6 +155,9 @@ class HostStreamEngine(
                 onFormat = { fmt ->
                     _format.value = fmt
                     announceFormatToClients(fmt)
+                    transport.broadcastUnicast(
+                        TransportControl(PlaybackCommand.PLAY, clock.nowNanos() + latencyBudgetNanos, 0L),
+                    )
                     framesBase = fromMs * fmt.sampleRate / 1000
                     chunker = PcmChunker(fmt, latencyBudgetNanos = latencyBudgetNanos).also { it.start(clock.nowNanos()) }
                     restartLocalRenderer(fmt)
@@ -180,20 +191,22 @@ class HostStreamEngine(
         renderer = ScheduledRenderer(fmt, sharedClock, localJitter).also { it.start() }
     }
 
-    private fun announceFormatToClients(fmt: AudioFormat) {
+    private suspend fun announceFormatToClients(fmt: AudioFormat) {
         for (client in transport.connectedClients().value) {
-            scope.launch {
-                transport.send(
-                    client.clientId,
-                    Welcome(true, RejectReason.NONE, sessionId, fmt, latencyBudgetNanos, client.clientId),
-                )
-            }
+            transport.send(
+                client.clientId,
+                Welcome(true, RejectReason.NONE, sessionId, fmt, latencyBudgetNanos, client.clientId),
+            )
         }
     }
 
     private fun broadcastControl(command: PlaybackCommand, arg: Long = 0L) {
         val atNanos = clock.nowNanos() + latencyBudgetNanos
-        scope.launch { transport.broadcastUnicast(TransportControl(command, atNanos, arg)) }
+        val previousControl = controlJob
+        controlJob = scope.launch {
+            previousControl?.join()
+            transport.broadcastUnicast(TransportControl(command, atNanos, arg))
+        }
     }
 
     suspend fun shutdown() {
